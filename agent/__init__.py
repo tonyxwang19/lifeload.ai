@@ -1,0 +1,1 @@
+"""LifeLoad Pydantic AI service."""

@@ -123,7 +123,11 @@ struct OverlayRootView: View {
         .padding(.horizontal, 18)
         .frame(height: 48)
         .sheet(isPresented: $showSettings) {
-            SettingsSheet(feedbackModel: feedbackModel, corosModel: corosModel)
+            SettingsSheet(
+                feedbackModel: feedbackModel,
+                corosModel: corosModel,
+                agentConfiguration: model.agentConfiguration
+            )
         }
     }
 

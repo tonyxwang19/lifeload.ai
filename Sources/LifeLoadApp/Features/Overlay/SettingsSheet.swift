@@ -3,6 +3,7 @@ import SwiftUI
 struct SettingsSheet: View {
     @ObservedObject var feedbackModel: FeedbackViewModel
     @ObservedObject var corosModel: CorosConnectionViewModel
+    @ObservedObject var agentConfiguration: AgentConfigurationStore
     @Environment(\.dismiss) private var dismiss
     @AppStorage("pauseProactivePrompts") private var pauseProactivePrompts = false
     @AppStorage("privacyMode") private var privacyMode = false
@@ -17,6 +18,11 @@ struct SettingsSheet: View {
     @AppStorage("minimumSleepHours") private var minimumSleepHours = 7
     @AppStorage("runningGoalDate") private var runningGoalDate = Date().addingTimeInterval(90 * 86_400).timeIntervalSince1970
     @State private var confirmDeletion = false
+    @State private var agentProvider: AgentProvider = .openai
+    @State private var agentModel = ""
+    @State private var agentBaseURL = ""
+    @State private var agentAPIKey = ""
+    @State private var agentGoal = ""
 
     var body: some View {
         VStack(spacing: 0) {
@@ -33,6 +39,50 @@ struct SettingsSheet: View {
             Divider()
 
             Form {
+                Section("Agent 模型") {
+                    Picker("Provider", selection: $agentProvider) {
+                        ForEach(AgentProvider.allCases) { provider in
+                            Text(provider.displayName).tag(provider)
+                        }
+                    }
+                    TextField("Model（必填，由服务商提供）", text: $agentModel)
+                    TextField(
+                        "Base URL（必填，例如 https://api.example.com/v1）",
+                        text: $agentBaseURL
+                    )
+                    Text("LifeLoad 不内置官方模型或地址。API Key 和请求内容会发送到这里。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    SecureField(
+                        agentConfiguration.hasAPIKey ? "API Key（已保存，留空则不修改）" : "API Key",
+                        text: $agentAPIKey
+                    )
+                    TextField("Agent goal", text: $agentGoal, axis: .vertical)
+                        .lineLimit(2...4)
+                    HStack {
+                        Button("保存 Agent 配置") {
+                            agentConfiguration.save(
+                                provider: agentProvider,
+                                model: agentModel,
+                                baseURL: agentBaseURL,
+                                apiKey: agentAPIKey,
+                                goal: agentGoal
+                            )
+                            agentAPIKey = ""
+                        }
+                        if agentConfiguration.hasAPIKey {
+                            Label("API Key 已存入 Keychain", systemImage: "lock.fill")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    if let error = agentConfiguration.errorMessage {
+                        Text(error)
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                    }
+                }
+
                 Section("使用偏好") {
                     Toggle("暂停主动提示", isOn: $pauseProactivePrompts)
                     Toggle("隐私模式", isOn: $privacyMode)
@@ -79,11 +129,18 @@ struct SettingsSheet: View {
             }
             .formStyle(.grouped)
         }
-        .frame(width: 520, height: 590)
+        .frame(width: 560, height: 700)
+        .onAppear {
+            agentProvider = agentConfiguration.provider
+            agentModel = agentConfiguration.model
+            agentBaseURL = agentConfiguration.baseURL
+            agentGoal = agentConfiguration.goal
+        }
         .confirmationDialog("删除所有本地负荷、反馈与健康历史？", isPresented: $confirmDeletion) {
             Button("删除", role: .destructive) {
                 feedbackModel.clearAllData()
                 corosModel.clearDisplayedData()
+                agentConfiguration.clear()
                 clearPreferences()
             }
         }
@@ -93,7 +150,8 @@ struct SettingsSheet: View {
         for key in [
             "pauseProactivePrompts", "privacyMode", "runningGoal", "workGoal",
             "planningStyle", "trainingExperience", "trainingLeadHours", "wakeHour",
-            "sleepHour", "preferredTrainingHour", "minimumSleepHours", "runningGoalDate"
+            "sleepHour", "preferredTrainingHour", "minimumSleepHours", "runningGoalDate",
+            "agentProvider", "agentModel", "agentBaseURL", "agentGoal"
         ] {
             UserDefaults.standard.removeObject(forKey: key)
         }

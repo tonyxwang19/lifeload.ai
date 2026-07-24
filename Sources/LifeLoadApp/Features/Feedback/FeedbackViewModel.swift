@@ -20,6 +20,7 @@ final class FeedbackViewModel: ObservableObject {
     @Published private(set) var recentlySaved: [SavedTile] = []
 
     private let repository: FeedbackRepository
+    var onNewRequests: (([FeedbackRequest]) -> Void)?
 
     init(repository: FeedbackRepository) {
         self.repository = repository
@@ -31,8 +32,19 @@ final class FeedbackViewModel: ObservableObject {
 
     func reconcile(events: [CalendarEventSnapshot], now: Date = Date()) {
         Task {
-            await perform {
-                try await self.repository.reconcileEndedEvents(events, now: now)
+            isLoading = true
+            defer { isLoading = false }
+            do {
+                let existingIDs = Set(pending.map(\.id))
+                let state = try await repository.reconcileEndedEvents(events, now: now)
+                apply(state)
+                let newRequests = state.pendingFeedback.filter { !existingIDs.contains($0.id) }
+                if !newRequests.isEmpty {
+                    onNewRequests?(newRequests)
+                }
+                errorMessage = nil
+            } catch {
+                errorMessage = error.localizedDescription
             }
         }
     }
@@ -133,7 +145,8 @@ final class FeedbackViewModel: ObservableObject {
                 let preferenceKeys = [
                     "pauseProactivePrompts", "privacyMode", "runningGoal", "workGoal",
                     "planningStyle", "trainingExperience", "trainingLeadHours", "wakeHour",
-                    "sleepHour", "preferredTrainingHour", "minimumSleepHours", "runningGoalDate"
+                    "sleepHour", "preferredTrainingHour", "minimumSleepHours", "runningGoalDate",
+                    "agentProvider", "agentModel", "agentBaseURL", "agentGoal"
                 ]
                 let preferences = Dictionary(uniqueKeysWithValues: preferenceKeys.compactMap { key in
                     UserDefaults.standard.object(forKey: key).map { (key, $0) }

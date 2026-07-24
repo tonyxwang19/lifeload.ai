@@ -122,4 +122,24 @@ final class CalendarViewModel: ObservableObject {
         }
     }
 
+    @discardableResult
+    func createManagedEvent(from proposal: AgentScheduleProposal) -> Bool {
+        do {
+            _ = try service.ensureLifeLoadCalendar()
+            _ = try service.createManagedEvent(
+                title: proposal.title,
+                startDate: proposal.startAt,
+                endDate: proposal.endAt,
+                kind: proposal.kind,
+                notes: "由 LifeLoad Agent 提议并经用户确认。\n\n\(proposal.reason)"
+            )
+            try refresh()
+            errorMessage = nil
+            return true
+        } catch {
+            errorMessage = error.localizedDescription
+            return false
+        }
+    }
+
 }

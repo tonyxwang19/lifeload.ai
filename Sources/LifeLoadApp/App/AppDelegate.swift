@@ -38,6 +38,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         overlayModel.onHideRequested = { [weak controller] in
             controller?.hide()
         }
+        overlayModel.onProposalAccepted = { [weak self] proposal in
+            self?.calendarModel.createManagedEvent(from: proposal) ?? false
+        }
+        feedbackModel.onNewRequests = { [weak self] _ in
+            guard let self,
+                  !WakeScheduler.hasActiveEvent(self.calendarModel.events),
+                  !UserDefaults.standard.bool(forKey: "pauseProactivePrompts")
+            else { return }
+            for request in self.feedbackModel.pending {
+                self.overlayModel.handleEndedEvent(request)
+            }
+        }
 
         hotKeyManager = GlobalHotKeyManager { [weak self] in
             self?.togglePanel()
@@ -49,18 +61,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             switch reason {
             case .calendarChanged, .calendarEventEnded:
                 self.calendarModel.refreshFromUI()
-                self.feedbackModel.reconcile(events: self.calendarModel.events)
                 self.wakeScheduler?.scheduleNextEventEnd(events: self.calendarModel.events)
                 if reason == .calendarChanged {
                     self.corosModel.refreshIfConnected()
-                }
-                if reason == .calendarEventEnded,
-                   !WakeScheduler.hasActiveEvent(self.calendarModel.events),
-                   !UserDefaults.standard.bool(forKey: "pauseProactivePrompts") {
-                    self.overlayModel.selectedTab = .feedback
-                    if !self.overlayModel.isExpanded {
-                        self.overlayModel.toggleExpansion()
-                    }
                 }
             default:
                 if (reason == .morning || reason == .eveningReview),

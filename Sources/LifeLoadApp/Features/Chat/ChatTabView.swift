@@ -13,8 +13,27 @@ struct ChatTabView: View {
                     ForEach(model.chatMessages) { message in
                         messageBubble(message)
                     }
+
+                    if model.isAgentResponding {
+                        HStack {
+                            ProgressView()
+                                .controlSize(.small)
+                            Text("LifeLoad 正在思考…")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                        }
+                    }
                 }
                 .padding(16)
+            }
+
+            if let error = model.agentErrorMessage {
+                Text(error)
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                    .padding(.horizontal, 16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
 
             composer
@@ -46,17 +65,48 @@ struct ChatTabView: View {
         HStack {
             if message.author == .user { Spacer(minLength: 80) }
 
-            Text(message.text)
-                .font(.system(size: 13))
-                .padding(.horizontal, 12)
-                .padding(.vertical, 9)
-                .background(
-                    message.author == .user ? Color.blue.opacity(0.72) : Color.white.opacity(0.07),
-                    in: RoundedRectangle(cornerRadius: 12)
-                )
+            VStack(alignment: .leading, spacing: 8) {
+                Text(message.text)
+                    .font(.system(size: 13))
+
+                ForEach(message.proposals) { proposal in
+                    proposalCard(proposal)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .background(
+                message.author == .user ? Color.blue.opacity(0.72) : Color.white.opacity(0.07),
+                in: RoundedRectangle(cornerRadius: 12)
+            )
 
             if message.author == .agent { Spacer(minLength: 80) }
         }
+    }
+
+    private func proposalCard(_ proposal: AgentScheduleProposal) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(proposal.title)
+                .font(.caption.weight(.semibold))
+            Text(
+                "\(proposal.startAt.formatted(date: .abbreviated, time: .shortened)) · \(proposal.durationMinutes) 分钟"
+            )
+            .font(.caption2)
+            .foregroundStyle(.secondary)
+            Text(proposal.reason)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+            Button(
+                model.acceptedProposalIDs.contains(proposal.id) ? "已安排" : "确认添加到日历"
+            ) {
+                model.accept(proposal)
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.small)
+            .disabled(model.acceptedProposalIDs.contains(proposal.id))
+        }
+        .padding(9)
+        .background(.black.opacity(0.12), in: RoundedRectangle(cornerRadius: 9))
     }
 
     private var composer: some View {
@@ -72,7 +122,10 @@ struct ChatTabView: View {
                     .background(.blue, in: Circle())
             }
             .buttonStyle(.plain)
-            .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            .disabled(
+                draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    || model.isAgentResponding
+            )
         }
         .padding(.leading, 13)
         .padding(.trailing, 7)
